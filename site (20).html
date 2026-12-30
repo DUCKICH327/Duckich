@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>duckich — игры и ИИ Джарвис</title>
+<style>
+  :root{
+    --bg:#04070d;
+    --bg2:#060b16;
+    --panel:rgba(10,22,42,.55);
+    --line:rgba(90,170,255,.22);
+    --blue:#4da8ff;
+    --blue2:#7fd0ff;
+    --deep:#0a2a55;
+    --text:#cfe4ff;
+    --muted:#7f9cc4;
+    --white:#eaf4ff;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:'Segoe UI',system-ui,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    overflow-x:hidden;
+    line-height:1.6;
+  }
+  /* ===== фон ===== */
+  .bg{position:fixed;inset:0;z-index:0;pointer-events:none}
+  .bg .grid{
+    position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(77,168,255,.05) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(77,168,255,.05) 1px,transparent 1px);
+    background-size:56px 56px;
+    mask-image:radial-gradient(ellipse at 50% 20%,#000 0%,transparent 75%);
+    -webkit-mask-image:radial-gradient(ellipse at 50% 20%,#000 0%,transparent 75%);
+  }
+  .bg .glow{
+    position:absolute;border-radius:50%;filter:blur(90px);opacity:.5;
+  }
+  .bg .g1{width:60vw;height:60vw;top:-25vw;left:-18vw;background:radial-gradient(circle,rgba(30,90,200,.35),transparent 70%)}
+  .bg .g2{width:50vw;height:50vw;bottom:-20vw;right:-15vw;background:radial-gradient(circle,rgba(10,60,140,.4),transparent 70%)}
+  canvas#stars{position:absolute;inset:0}
+
+  /* ===== навигация ===== */
+  nav{
+    position:fixed;top:0;left:0;right:0;z-index:50;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 6vw;
+    background:rgba(4,7,13,.72);
+    backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  .navname{font-weight:800;letter-spacing:.12em;color:var(--white);text-transform:lowercase}
+  .navname span{color:var(--blue)}
+  nav ul{display:flex;gap:26px;list-style:none}
+  nav a{
+    color:var(--muted);text-decoration:none;font-size:.92rem;letter-spacing:.04em;
+    transition:color .25s;
+  }
+  nav a:hover{color:var(--blue2)}
+  @media(max-width:720px){nav ul{gap:14px;font-size:.8rem}}
+
+  section{position:relative;z-index:1;padding:90px 6vw;max-width:1100px;margin:0 auto}
+
+  /* ===== hero ===== */
+  .hero{min-height:100vh;display:flex;align-items:center;gap:6vw;flex-wrap:wrap;padding-top:130px}
+  .hero-txt{flex:1 1 420px}
+  .hello{color:var(--blue);letter-spacing:.35em;font-size:.8rem;text-transform:uppercase;margin-bottom:18px}
+  .hero h1{
+    font-size:clamp(2.2rem,5.5vw,3.6rem);
+    color:var(--white);font-weight:800;line-height:1.15;
+  }
+  .hero h1 em{font-style:normal;color:var(--blue2);text-shadow:0 0 24px rgba(77,168,255,.55)}
+  .hero p{margin:22px 0 30px;max-width:520px;color:var(--muted);font-size:1.05rem}
+  .tag{
+    display:inline-block;padding:8px 18px;border:1px solid var(--line);
+    border-radius:100px;background:var(--panel);
+    color:var(--blue2);font-weight:700;letter-spacing:.08em;
+  }
+  .tag small{color:var(--muted);font-weight:400;letter-spacing:.02em}
+  .hero-btns{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
+  .btn{
+    display:inline-block;padding:14px 30px;border-radius:12px;
+    text-decoration:none;font-weight:700;letter-spacing:.05em;
+    transition:transform .2s,box-shadow .2s,background .2s;
+  }
+  .btn-p{
+    background:linear-gradient(135deg,#1c6bd8,#3f9dff);
+    color:#fff;box-shadow:0 8px 30px rgba(50,140,255,.35);
+  }
+  .btn-p:hover{transform:translateY(-3px);box-shadow:0 14px 40px rgba(50,140,255,.5)}
+  .btn-g{
+    border:1px solid var(--line);color:var(--blue2);background:var(--panel);
+  }
+  .btn-g:hover{transform:translateY(-3px);border-color:var(--blue)}
+
+  /* ===== сгусток Джарвиса ===== */
+  .orb-wrap{flex:0 0 380px;display:flex;justify-content:center}
+  @media(max-width:860px){.orb-wrap{flex:1 1 300px}}
+  .orb{
+    position:relative;width:340px;height:340px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .orb .core{
+    position:relative;width:170px;height:170px;border-radius:50%;
+    background:radial-gradient(circle at 42% 38%,
+      #ffffff 0%,#bfe4ff 18%,#5cb2ff 45%,#1f5fd0 68%,#0a2a6e 88%,transparent 100%);
+    box-shadow:
+      0 0 40px 14px rgba(80,170,255,.55),
+      0 0 120px 40px rgba(40,110,220,.35),
+      0 0 220px 80px rgba(20,70,160,.22);
+    animation:breathe 3.4s ease-in-out infinite;
+  }
+  .orb .core::after{
+    content:"";position:absolute;inset:-8px;border-radius:50%;
+    border:1px solid rgba(140,210,255,.5);
+    animation:ripple 2.8s ease-out infinite;
+  }
+  .orb .ring{
+    position:absolute;border-radius:50%;border:1px solid rgba(90,180,255,.35);
+  }
+  .orb .r1{inset:26px;animation:spin 14s linear infinite;border-top:2px solid rgba(140,210,255,.9)}
+  .orb .r2{inset:6px;animation:spin 22s linear infinite reverse;border-left:2px dashed rgba(90,170,255,.6)}
+  .orb .r3{inset:-22px;animation:spin 30s linear infinite;border-bottom:2px solid rgba(60,130,230,.5)}
+  .orb .ring i{
+    position:absolute;width:8px;height:8px;border-radius:50%;
+    background:#9fdcff;box-shadow:0 0 12px 4px rgba(120,200,255,.8);
+  }
+  .orb .r1 i{top:-4px;left:50%;transform:translateX(-50%)}
+  .orb .r2 i{bottom:8%;right:2%}
+  .orb .r3 i{top:12%;left:6%}
+  .orb .sparks span{
+    position:absolute;width:4px;height:4px;border-radius:50%;
+    background:#bfe6ff;box-shadow:0 0 10px 3px rgba(120,200,255,.9);
+    animation:orbit 6s linear infinite;
+  }
+  .orb .sparks span:nth-child(1){--d:0s;--r:150px}
+  .orb .sparks span:nth-child(2){--d:-2s;--r:120px}
+  .orb .sparks span:nth-child(3){--d:-4s;--r:175px}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+  @keyframes ripple{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.5);opacity:0}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes orbit{
+    0%{transform:rotate(0) translateX(var(--r)) rotate(0)}
+    100%{transform:rotate(360deg) translateX(var(--r)) rotate(-360deg)}
+  }
+  .orb-label{
+    margin-top:26px;text-align:center;color:var(--muted);font-size:.85rem;letter-spacing:.2em;text-transform:uppercase;
+  }
+  .orb-label b{color:var(--blue2)}
+
+  /* ===== заголовки секций ===== */
+  .sec-head{margin-bottom:44px}
+  .sec-num{color:var(--blue);letter-spacing:.3em;font-size:.8rem}
+  .sec-head h2{
+    font-size:clamp(1.7rem,4vw,2.4rem);color:var(--white);font-weight:800;
+    margin-top:8px;position:relative;display:inline-block;
+  }
+  .sec-head h2::after{
+    content:"";position:absolute;left:0;bottom:-10px;height:3px;width:70px;
+    background:linear-gradient(90deg,var(--blue),transparent);border-radius:3px;
+    box-shadow:0 0 12px rgba(77,168,255,.6);
+  }
+
+  /* ===== карточки ===== */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:22px}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;
+    padding:28px;backdrop-filter:blur(8px);
+    transition:transform .25s,border-color .25s,box-shadow .25s;
+  }
+  .card:hover{
+    transform:translateY(-6px);border-color:var(--blue);
+    box-shadow:0 16px 44px rgba(30,100,220,.25);
+  }
+  .card .ico{font-size:1.9rem;margin-bottom:14px;display:block}
+  .card h3{color:var(--white);font-size:1.15rem;margin-bottom:10px}
+  .card p{color:var(--muted);font-size:.95rem}
+  .card .mini{
+    margin-top:16px;display:inline-block;font-size:.78rem;letter-spacing:.14em;
+    color:var(--blue2);text-transform:uppercase;border-top:1px dashed var(--line);padding-top:10px;
+  }
+
+  /* ===== учусь ===== */
+  .skill{margin-bottom:26px}
+  .skill .row{display:flex;justify-content:space-between;margin-bottom:10px;font-size:.95rem}
+  .skill .row b{color:var(--white);font-weight:600}
+  .skill .row span{color:var(--blue2)}
+  .bar{
+    height:10px;border-radius:100px;background:rgba(90,170,255,.12);
+    border:1px solid var(--line);overflow:hidden;
+  }
+  .bar i{
+    display:block;height:100%;border-radius:100px;
+    background:linear-gradient(90deg,#1c6bd8,#7fd0ff);
+    box-shadow:0 0 14px rgba(80,170,255,.7);
+    width:0;transition:width 1.4s cubic-bezier(.2,.7,.2,1);
+  }
+
+  /* ===== контакты ===== */
+  .contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+  .contact{
+    display:flex;align-items:center;gap:14px;
+    padding:20px 22px;border-radius:14px;
+    background:var(--panel);border:1px solid var(--line);
+    text-decoration:none;color:var(--white);
+    transition:transform .2s,border-color .2s,box-shadow .2s;
+  }
+  .contact:hover{
+    transform:translateY(-4px);border-color:var(--blue);
+    box-shadow:0 12px 32px rgba(30,100,220,.28);
+  }
+  .contact .ci{font-size:1.6rem}
+  .contact b{display:block;color:var(--white);font-size:1rem}
+  .contact span{color:var(--muted);font-size:.85rem}
+
+  .mail-note{
+    margin-top:20px;color:var(--muted);
+  }
+  .mail-note a{color:var(--blue2);text-decoration:none}
+  .mail-note a:hover{text-decoration:underline}
+
+  /* ===== футер ===== */
+  footer{
+    position:relative;z-index:1;text-align:center;
+    padding:44px 6vw;border-top:1px solid var(--line);
+    color:var(--muted);font-size:.9rem;background:rgba(4,7,13,.6);
+  }
+  footer b{color:var(--blue2)}
+
+  /* появление при скролле */
+  .reveal{opacity:0;transform:translateY(30px);transition:opacity .8s,transform .8s}
+  .reveal.on{opacity:1;transform:none}
+</style>
+</head>
+<body>
+
+<div class="bg">
+  <canvas id="stars"></canvas>
+  <div class="glow g1"></div>
+  <div class="glow g2"></div>
+  <div class="grid"></div>
+</div>
+
+<nav>
+  <div class="navname">ducki<span>ch</span></div>
+  <ul>
+    <li><a href="#about">Обо мне</a></li>
+    <li><a href="#projects">Проекты</a></li>
+    <li><a href="#learning">Учусь</a></li>
+    <li><a href="#contacts">Контакты</a></li>
+  </ul>
+</nav>
+
+<!-- ГЛАВНЫЙ ЭКРАН -->
+<section class="hero">
+  <div class="hero-txt">
+    <div class="hello">// Привет, я</div>
+    <h1>duckich<br><em>делаю игры и учу ИИ</em></h1>
+    <p>Мне 11 лет, я из Самары. Создаю свои игры и собственного искусственный интеллект по имени <b style="color:var(--blue2)">Джарвис</b> — как у Железного человека.</p>
+    <span class="tag">duckich &nbsp;<small>· Самара · 11 лет</small></span>
+    <div class="hero-btns">
+      <a class="btn btn-p" href="#projects">Мои проекты</a>
+      <a class="btn btn-g" href="#contacts">Связаться</a>
+    </div>
+  </div>
+  <div class="orb-wrap">
+    <div>
+      <div class="orb">
+        <div class="ring r3"><i></i></div>
+        <div class="ring r2"><i></i></div>
+        <div class="ring r1"><i></i></div>
+        <div class="sparks"><span></span><span></span><span></span></div>
+        <div class="core"></div>
+      </div>
+      <div class="orb-label">сгусток <b>Джарвиса</b> · online</div>
+    </div>
+  </div>
+</section>
+
+<!-- ОБО МНЕ -->
+<section id="about">
+  <div class="sec-head reveal">
+    <div class="sec-num">01 /</div>
+    <h2>Обо мне</h2>
+  </div>
+  <div class="cards">
+    <div class="card reveal">
+      <span class="ico">🎮</span>
+      <h3>Делаю игры</h3>
+      <p>Придумываю и собираю собственные игры — от идеи и персонажей до работающего кода. Это моё любимое занятие.</p>
+      <span class="mini">создание игр</span>
+    </div>
+    <div class="card reveal">
+      <span class="ico">🤖</span>
+      <h3>Создаю ИИ — Джарвиса</h3>
+      <p>Разрабатываю собственного искусственного интеллекта по имени Джарвис: он понимает текст, отвечает и помогает мне в проектах.</p>
+      <span class="mini">искусственный интеллект</span>
+    </div>
+    <div class="card reveal">
+      <span class="ico">📍</span>
+      <h3>Самара · 11 лет</h3>
+      <p>Живу в Самаре, учусь и почти всё свободное время трачу на игры, нейросети и новые идеи.</p>
+      <span class="mini">обо мне</span>
+    </div>
+  </div>
+</section>
+
+<!-- ПРОЕКТЫ -->
+<section id="projects">
+  <div class="sec-head reveal">
+    <div class="sec-num">02 /</div>
+    <h2>Проекты</h2>
+  </div>
+  <div class="cards">
+    <div class="card reveal">
+      <span class="ico">🕹️</span>
+      <h3>Мои игры</h3>
+      <p>Свои игровые проекты: придумываю механики, рисую уровни и программирую. Делаю всё сам — от первой идеи до запуска.</p>
+      <span class="mini">в разработке</span>
+    </div>
+    <div class="card reveal">
+      <span class="ico">⚡</span>
+      <h3>Джарвис — мой ИИ</h3>
+      <p>Мой личный искусственный интеллект. Я его создал и постоянно учу: он понимает, что я пишу, и отвечает. Со временем буду делать его умнее.</p>
+      <span class="mini">моя гордость</span>
+    </div>
+  </div>
+</section>
+
+<!-- УЧУСЬ -->
+<section id="learning">
+  <div class="sec-head reveal">
+    <div class="sec-num">03 /</div>
+    <h2>Учусь</h2>
+  </div>
+  <div class="cards">
+    <div class="card reveal">
+      <div class="skill">
+        <div class="row"><b>Разработка игр</b><span>учусь</span></div>
+        <div class="bar"><i data-w="70"></i></div>
+      </div>
+      <p>Программирование, геймдизайн, работа с графикой и звуком — постоянно практикуюсь.</p>
+    </div>
+    <div class="card reveal">
+      <div class="skill">
+        <div class="row"><b>Обучение Джарвиса</b><span>в процессе</span></div>
+        <div class="bar"><i data-w="55"></i></div>
+      </div>
+      <p>Изучаю нейросети и применяю знания в своём ИИ — Джарвисе.</p>
+    </div>
+    <div class="card reveal">
+      <div class="skill">
+        <div class="row"><b>Немецкий язык</b><span>постепенно</span></div>
+        <div class="bar"><i data-w="40"></i></div>
+      </div>
+      <p>Учу немецкий — понемногу, но каждый день.</p>
+    </div>
+  </div>
+</section>
+
+<!-- КОНТАКТЫ -->
+<section id="contacts">
+  <div class="sec-head reveal">
+    <div class="sec-num">04 /</div>
+    <h2>Контакты</h2>
+  </div>
+  <div class="contacts">
+    <a class="contact reveal" href="https://rutube.ru/u/duckich/" target="_blank">
+      <span class="ci">▶️</span>
+      <span><b>RUTUBE</b><span>duckich</span></span>
+    </a>
+    <a class="contact reveal" href="https://www.instagram.com/duckichqw" target="_blank">
+      <span class="ci">📸</span>
+      <span><b>Instagram</b><span>@duckichqw</span></span>
+    </a>
+    <a class="contact reveal" href="https://www.tiktok.com/@duckich327" target="_blank">
+      <span class="ci">🎵</span>
+      <span><b>TikTok</b><span>@duckich327</span></span>
+    </a>
+    <a class="contact reveal" href="mailto:melonmel501@gmail.com">
+      <span class="ci">✉️</span>
+      <span><b>Почта</b><span>melonmel501@gmail.com</span></span>
+    </a>
+  </div>
+  <p class="mail-note reveal">Написать письмо можно прямо по кнопке «Почта» — откроется письмо на <a href="mailto:melonmel501@gmail.com">melonmel501@gmail.com</a>.</p>
+</section>
+
+<footer>
+  <b>duckich</b> · Самара · 2027<br>
+  Делаю игры и учу собственного ИИ — Джарвиса
+</footer>
+
+<script>
+/* ===== звёзды ===== */
+const c = document.getElementById('stars'), ctx = c.getContext('2d');
+let stars = [];
+function resize(){
+  c.width = innerWidth; c.height = innerHeight;
+  stars = Array.from({length:120},()=>({
+    x:Math.random()*c.width, y:Math.random()*c.height,
+    r:Math.random()*1.4+.3, s:Math.random()*.4+.1,
+    a:Math.random(), p:Math.random()*Math.PI*2
+  }));
+}
+resize(); addEventListener('resize',resize);
+(function draw(){
+  ctx.clearRect(0,0,c.width,c.height);
+  for(const s of stars){
+    s.p += .02;
+    const a = .35 + .65*Math.abs(Math.sin(s.p));
+    ctx.globalAlpha = a*s.s*2;
+    ctx.fillStyle = '#9fd0ff';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+    s.y += s.s; if(s.y > c.height) s.y = 0;
+  }
+  requestAnimationFrame(draw);
+})();
+
+/* ===== полосы прогресса ===== */
+const io = new IntersectionObserver(es=>{
+  es.forEach(e=>{
+    if(e.isIntersecting){
+      e.target.classList.add('on');
+      e.target.querySelectorAll('.bar i').forEach(b=>{
+        b.style.width = b.dataset.w + '%';
+      });
+      io.unobserve(e.target);
+    }
+  });
+},{threshold:.2});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>
